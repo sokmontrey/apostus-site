@@ -1,17 +1,21 @@
 ---
-
+import Layout from '../layouts/Layout.astro';
 ---
 
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
-</html>
+<Layout>
+	<main class="relative min-h-screen overflow-hidden">
+		<nav
+			class="absolute top-6 right-8 z-10 font-mono text-sm lowercase tracking-widest text-white"
+			style="font-family: 'Cutive Mono', monospace;"
+		>
+			studios - labs - works
+		</nav>
+
+		<h1
+			class="absolute bottom-8 right-8 z-10 text-7xl font-normal lowercase leading-none text-white md:text-8xl"
+			style="font-family: 'Gentium Book Basic', serif;"
+		>
+			apostus
+		</h1>
+	</main>
+</Layout>
