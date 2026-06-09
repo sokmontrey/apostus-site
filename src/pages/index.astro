@@ -5,21 +5,21 @@ import { colors } from '../config/colors';
 ---
 
 <Layout>
-	<main class="relative h-screen w-screen overflow-hidden flex">
-		<div class="w-1/2 h-full">
+	<main class="relative h-screen w-screen overflow-hidden flex flex-col sm:flex-row">
+		<div class="w-full h-[80vh] sm:w-1/2 sm:h-full">
 			<AsciiTree />
 		</div>
 
-		<div class="w-1/2 h-full flex flex-col justify-between p-8">
+		<div class="w-full sm:w-1/2 sm:h-full flex flex-col justify-end p-6 sm:p-8 sm:justify-between">
 			<nav
-				class="font-mono text-sm lowercase tracking-widest text-right"
+				class="font-mono text-xs sm:text-sm lowercase tracking-widest text-center sm:text-right order-2 sm:order-1"
 				style={`font-family: 'Cutive Mono', monospace; color: ${colors.primary}`}
 			>
 				studios - labs - works
 			</nav>
 
 			<h1
-				class="text-7xl font-normal lowercase leading-none md:text-8xl text-right"
+				class="text-6xl sm:text-7xl lg:text-8xl font-normal lowercase leading-none text-center sm:text-right order-1 sm:order-2"
 				style={`font-family: 'Gentium Book Basic', serif; color: ${colors.primary}`}
 			>
 				apostus
