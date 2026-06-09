@@ -1,0 +1,62 @@
+
+<h2 class="sr-only">Animated ASCII tree — generative art canvas with wind and falling particles</h2>
+<canvas id="c" width="680" height="490" style="display:block;border-radius:8px;background:#060c1a;"></canvas>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=cv.width,H=cv.height,FS=11;
+ctx.font=`${FS}px Courier New`;
+const CW=Math.ceil(ctx.measureText('W').width),CH=FS+4;
+const COLS=Math.floor(W/CW),ROWS=Math.floor(H/CH);
+let sd=0xDEAD9ABC;
+const rng=()=>{sd^=sd<<13;sd^=sd>>>17;sd^=sd<<5;return(sd>>>0)/4294967295};
+const rr=(a,b)=>a+rng()*(b-a);
+const pk=a=>a[Math.floor(rng()*a.length)];
+const WIND=[0,.04,.18,.42,.72],GLOW=[1,2,5,8,14];
+const CLR=['#2d5a3d','#3d7a52','#52a06a','#5dcc7c','#90eeac'];
+const G=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+const sc=(r,c,ch,t,ph)=>{
+  if(r<0||r>=ROWS||c<0||c>=COLS)return;
+  if(G[r][c]&&G[r][c].t<=t)return;
+  G[r][c]={ch,t,ph};
+};
+const ac=a=>{
+  const co=Math.cos(a),si=Math.sin(a);
+  if(Math.abs(co)<.28)return'|';if(Math.abs(si)<.28)return'-';
+  return si<0?(co>0?'/':'\\'):(co>0?'\\':'/');
+};
+const fol=(x,y,r,ph)=>{
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+    const d=Math.hypot(dx,dy);if(d>r+.5)continue;
+    const dn=1-d/(r+.5);
+    const ch=dn>.65?pk(['@','#','*','&']):dn>.32?pk(['*','+','o']):pk(['.', ',', "'"]);
+    sc(y+dy,x+dx,ch,dn>.42?3:4,ph+(x+dx)*.28+(y+dy)*.18);
+  }
+};
+const grow=(x,y,a,len,d)=>{
+  if(d<=0||len<1.2)return;
+  const st=Math.ceil(len*2.4),da=Math.cos(a)/2.4,db=Math.sin(a)/2.4;
+  let cx=x,cy=y;
+  for(let i=0;i<=st;i++){cx+=da;cy+=db;sc(Math.round(cy),Math.round(cx),ac(a),d<=2?2:d<=4?1:0,Math.round(cx)*.2+Math.round(cy)*.13);}
+  if(d<=3)fol(Math.round(cx),Math.round(cy),d<=1?4:d<=2?3:2,cx*.12);
+  const sp=rr(.32,.52);
+  grow(cx,cy,a-sp,len*rr(.62,.74),d-1);
+  grow(cx,cy,a+sp,len*rr(.60,.72),d-1);
+  d>3&&rng()>.55&&grow(cx*.55+x*.45,cy*.55+y*.45,a+rr(-.35,.35),len*rr(.35,.5),d-2);
+};
+const mx=COLS/2,th=Math.floor(ROWS*.18),base=Math.floor(ROWS/2)+Math.floor(th/2)+23;
+for(let i=0;i<=th+2;i++){sc(base-i,Math.floor(mx),'|',0,0);sc(base-i,Math.floor(mx)+1,'|',0,0);}
+grow(mx+.5,base-th,-Math.PI/2,11,5);
+
+let t=0;
+(function draw(){
+  ctx.fillStyle='#060c1a';ctx.fillRect(0,0,W,H);
+  ctx.font=`${FS}px Courier New`;ctx.textBaseline='top';t+=.015;
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    const cl=G[r][c];if(!cl)continue;
+    const w=Math.sin(t+cl.ph)*WIND[cl.t]*CW;
+    ctx.shadowBlur=GLOW[cl.t];ctx.shadowColor=ctx.fillStyle=CLR[cl.t];
+    ctx.fillText(cl.ch,c*CW+w,r*CH);
+  }
+  requestAnimationFrame(draw);
+})();
+</script>

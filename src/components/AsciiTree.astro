@@ -1,0 +1,226 @@
+---
+---
+
+<div class="ascii-tree-wrapper">
+  <canvas id="ascii-tree-canvas"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('ascii-tree-canvas') as HTMLCanvasElement;
+if (!canvas) throw new Error('Canvas not found');
+const ctx = canvas.getContext('2d')!;
+
+let W: number, H: number;
+const FS = 11;
+let CW: number, CH: number;
+let COLS: number, ROWS: number;
+
+interface Particle {
+  x: number; y: number;
+  tx: number; ty: number;
+  ch: string; tch: string;
+  t: number;
+  ph: number;
+}
+
+let particles: Particle[] = [];
+let sd = 0xDEAD9ABC;
+const rng = () => { sd ^= sd << 13; sd ^= sd >>> 17; sd ^= sd << 5; return (sd >>> 0) / 4294967295; };
+const rr = (a: number, b: number) => a + rng() * (b - a);
+const pk = (a: string[]) => a[Math.floor(rng() * a.length)];
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const ease = (t: number) => t < .5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+
+const WIND = [0, .04, .18, .42, .72];
+const GLOW = [0, 1, 2, 3, 5];
+
+const TRUNK = ['|', ':', ';', 'i', 'l'];
+const LEAF = ['@', '#', '*', '&', 'o', 'O', '0', '+', '~'];
+const PETAL = ['*', '@', 'o', 'O', '0', '.', '+', '~', '%', '#'];
+const BLOOM = ['@', 'O', 'o', '0', '*', '#', '%', '~', '+', '.'];
+
+let morphing = false;
+let morphStart = 0;
+const MORPH_INTERVAL = 8000;
+const MORPH_DURATION = 2500;
+
+function resize() {
+  const rect = canvas!.parentElement!.getBoundingClientRect();
+  W = rect.width;
+  H = rect.height;
+  canvas!.width = W;
+  canvas!.height = H;
+
+  ctx.font = `${FS}px Courier New`;
+  CW = Math.ceil(ctx.measureText('W').width);
+  CH = FS + 4;
+  COLS = Math.floor(W / CW);
+  ROWS = Math.floor(H / CH);
+
+  particles = buildTree().map(p => ({ ...p, x: p.tx, y: p.ty }));
+}
+
+function sc(grid: (Particle | null)[][], r: number, c: number, ch: string, t: number, ph: number) {
+  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
+  if (grid[r][c]) return;
+  grid[r][c] = { x: c, y: r, tx: c, ty: r, ch, tch: ch, t, ph };
+}
+
+const ac = (a: number) => {
+  const co = Math.cos(a), si = Math.sin(a);
+  if (Math.abs(co) < .28) return pk(TRUNK);
+  if (Math.abs(si) < .28) return '-';
+  return si < 0 ? (co > 0 ? '/' : '\\') : (co > 0 ? '\\' : '/');
+};
+
+const fol = (grid: (Particle | null)[][], x: number, y: number, r: number, ph: number, isFlower: boolean) => {
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const d = Math.hypot(dx, dy); if (d > r + .5) continue;
+    const dn = 1 - d / (r + .5);
+    let ch: string;
+    if (isFlower) {
+      ch = dn > .7 ? pk(BLOOM) : dn > .4 ? pk(PETAL) : pk(['.', ',', "'", '`']);
+    } else {
+      ch = dn > .65 ? pk(LEAF) : dn > .32 ? pk(['*', '+', 'o']) : pk(['.', ',', "'"]);
+    }
+    sc(grid, y + dy, x + dx, ch, dn > .42 ? 3 : 4, ph + (x + dx) * .28 + (y + dy) * .18);
+  }
+};
+
+const grow = (grid: (Particle | null)[][], x: number, y: number, a: number, len: number, d: number) => {
+  if (d <= 0 || len < 1.2) return;
+  const st = Math.ceil(len * 2.4), da = Math.cos(a) / 2.4, db = Math.sin(a) / 2.4;
+  let cx = x, cy = y;
+  for (let i = 0; i <= st; i++) {
+    cx += da; cy += db;
+    sc(grid, Math.round(cy), Math.round(cx), ac(a), d <= 2 ? 2 : d <= 4 ? 1 : 0, Math.round(cx) * .2 + Math.round(cy) * .13);
+  }
+  const isFlower = d <= 2 && rng() > .3;
+  if (d <= 3) fol(grid, Math.round(cx), Math.round(cy), d <= 1 ? 5 : d <= 2 ? 4 : 3, cx * .12, isFlower);
+  const sp = rr(.32, .52);
+  grow(grid, cx, cy, a - sp, len * rr(.62, .74), d - 1);
+  grow(grid, cx, cy, a + sp, len * rr(.60, .72), d - 1);
+  if (d > 3 && rng() > .55) {
+    grow(grid, cx * .55 + x * .45, cy * .55 + y * .45, a + rr(-.35, .35), len * rr(.35, .5), d - 2);
+  }
+};
+
+function buildTree(): Particle[] {
+  const grid: (Particle | null)[][] = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  const mx = COLS / 2;
+  const th = Math.floor(ROWS * .18);
+  const base = Math.floor(ROWS / 2) + Math.floor(th / 2) + 32;
+
+  for (let i = 0; i <= th + 2; i++) {
+    sc(grid, base - i, Math.floor(mx), pk(TRUNK), 0, 0);
+    sc(grid, base - i, Math.floor(mx) + 1, pk(TRUNK), 0, 0);
+  }
+  grow(grid, mx + .5, base - th, -Math.PI / 2, 11, 5);
+
+  return grid.flat().filter((p): p is Particle => p !== null);
+}
+
+function startMorph() {
+  if (morphing) return;
+  morphing = true;
+  morphStart = Date.now();
+
+  const newParticles = buildTree();
+  const oldMap = new Map<string, Particle>();
+  for (const p of particles) oldMap.set(`${Math.round(p.ty)},${Math.round(p.tx)}`, p);
+
+  for (const np of newParticles) {
+    const key = `${Math.round(np.ty)},${Math.round(np.tx)}`;
+    const old = oldMap.get(key);
+    if (old) {
+      np.x = old.x;
+      np.y = old.y;
+      np.ch = old.ch;
+      oldMap.delete(key);
+    }
+  }
+
+  particles = newParticles;
+}
+
+let t = 0;
+let lastMorph = Date.now();
+
+function draw() {
+  const now = Date.now();
+  ctx.fillStyle = '#F5F0E1';
+  ctx.fillRect(0, 0, W, H);
+  ctx.font = `${FS}px Courier New`;
+  ctx.textBaseline = 'top';
+  t += .015;
+
+  if (!morphing && now - lastMorph > MORPH_INTERVAL) {
+    startMorph();
+  }
+
+  let ep = 1;
+  let fadeAlpha = 1;
+
+  if (morphing) {
+    const elapsed = now - morphStart;
+    const progress = Math.min(elapsed / MORPH_DURATION, 1);
+    ep = ease(progress);
+
+    if (progress < .15) {
+      fadeAlpha = .4 + (progress / .15) * .6;
+    } else if (progress > .85) {
+      fadeAlpha = .4 + ((1 - progress) / .15) * .6;
+    } else {
+      fadeAlpha = 1;
+    }
+
+    if (progress >= 1) {
+      morphing = false;
+      lastMorph = now;
+      for (const p of particles) {
+        p.x = p.tx;
+        p.y = p.ty;
+        p.ch = p.tch;
+      }
+      ep = 1;
+      fadeAlpha = 1;
+    }
+  }
+
+  for (const p of particles) {
+    const displayX = lerp(p.x, p.tx, ep);
+    const displayY = lerp(p.y, p.ty, ep);
+    const drawCh = ep > .5 ? p.tch : p.ch;
+
+    const windOff = Math.sin(t + p.ph) * WIND[p.t] * CW;
+
+    ctx.globalAlpha = fadeAlpha;
+    ctx.shadowBlur = GLOW[p.t];
+    ctx.shadowColor = ctx.fillStyle = '#0000FF';
+    ctx.fillText(drawCh, displayX * CW + windOff, displayY * CH);
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+
+  requestAnimationFrame(draw);
+}
+
+resize();
+window.addEventListener('resize', resize);
+draw();
+</script>
+
+<style>
+  .ascii-tree-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #F5F0E1;
+  }
+  .ascii-tree-wrapper canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>

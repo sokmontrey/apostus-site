@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { colors } from '../config/colors';
 
 interface Props {
 	title?: string;
@@ -23,7 +24,7 @@ const { title = 'apostus' } = Astro.props;
 			rel="stylesheet"
 		/>
 	</head>
-	<body class="bg-[#0000FF] text-white antialiased">
+	<body style={`background:${colors.bg};color:${colors.primary};--site-bg:${colors.bg}`} class="antialiased">
 		<slot />
 	</body>
 </html>

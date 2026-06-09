@@ -1,0 +1,262 @@
+---
+import { colors } from '../config/colors';
+---
+
+<div class="gen-flower-wrapper" data-colors={JSON.stringify(colors)}>
+  <canvas id="gen-flower-canvas"></canvas>
+</div>
+
+<script>
+  import { colors } from '../config/colors';
+
+  const canvas = document.getElementById('gen-flower-canvas');
+  if (!canvas) throw new Error('Canvas not found');
+  const ctx = canvas.getContext('2d')!;
+
+  const [BG_R, BG_G, BG_B] = colors.bgRgb;
+  const [PR, PG, PB] = colors.primaryRgb;
+  const FLOWER_CHARS = ".,:*+oO0@#$%";
+  const STEM_CHARS = "|/\\:;iIl!";
+  const FLOWER_CHAR_LEN = FLOWER_CHARS.length;
+  const STEM_CHAR_LEN = STEM_CHARS.length;
+
+  let W: number, H: number, dpr: number;
+  let cols: number, rows: number, fontSize: number;
+  let flowerData: ReturnType<typeof generateFlower> = null;
+  let time = 0;
+
+  const offCanvas = document.createElement('canvas');
+  const offCtx = offCanvas.getContext('2d', { willReadFrequently: true })!;
+
+  function resize() {
+    const rect = canvas!.parentElement!.getBoundingClientRect();
+    W = rect.width;
+    H = rect.height;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas!.width = W * dpr;
+    canvas!.height = H * dpr;
+    canvas!.style.width = W + 'px';
+    canvas!.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    cols = Math.floor(W / 6);
+    if (cols < 60) cols = 60;
+    if (cols > 300) cols = 300;
+    rows = Math.floor(cols * (H / W));
+    fontSize = W / cols;
+
+    offCanvas.width = cols;
+    offCanvas.height = rows;
+
+    flowerData = generateFlower();
+  }
+
+  function rand(min: number, max: number) { return Math.random() * (max - min) + min; }
+
+  function generateFlower() {
+    const stems: { pts: {x:number;y:number}[]; thickness: number; depth: number; isLeaf?: boolean }[] = [];
+    const flowers: { x: number; y: number; r: number; brightness: number; phase: number; distFromCenter: number }[] = [];
+    const baseX = cols * rand(0.42, 0.52);
+    const baseY = rows * rand(0.82, 0.92);
+
+    function branch(x: number, y: number, angle: number, depth: number, thickness: number) {
+      if (depth > 7 || thickness < 0.2) return;
+
+      const lenFactor = 1 - depth * 0.06;
+      const len = rand(18, 35) * lenFactor;
+      const segs = Math.floor(len / 2);
+      let cx = x, cy = y;
+      const pts = [{x: cx, y: cy}];
+
+      for (let i = 0; i < segs; i++) {
+        const wobble = rand(-0.06, 0.06);
+        const upwardBias = -0.03;
+        cx += Math.cos(angle + wobble) * 2;
+        cy += Math.sin(angle + wobble + upwardBias) * 2;
+        pts.push({x: cx, y: cy});
+      }
+
+      stems.push({ pts, thickness, depth });
+
+      const tipX = cx;
+      const tipY = cy;
+
+      if (depth >= 4 && Math.random() > 0.4) {
+        const numClusters = Math.floor(rand(1, 2));
+        for (let c = 0; c < numClusters; c++) {
+          const clusterX = tipX + rand(-4, 4);
+          const clusterY = tipY + rand(-4, 4);
+          const clusterSize = Math.floor(rand(8, 15));
+          for (let f = 0; f < clusterSize; f++) {
+            const a = rand(0, Math.PI * 2);
+            const dist = rand(0, 3);
+            const normalizedDist = dist / 3;
+            flowers.push({
+              x: clusterX + Math.cos(a) * dist,
+              y: clusterY + Math.sin(a) * dist,
+              r: rand(1.5, 3),
+              brightness: 1 - normalizedDist * 0.4,
+              phase: rand(0, Math.PI * 2),
+              distFromCenter: normalizedDist
+            });
+          }
+        }
+      }
+
+      if (depth < 6 && Math.random() > 0.15) {
+        const spread = rand(0.2, 0.6);
+        const side = Math.random() > 0.5 ? 1 : -1;
+        branch(tipX, tipY, angle + side * spread, depth + 1, thickness * 0.6);
+      }
+      if (depth < 6 && Math.random() > 0.25) {
+        const spread = rand(0.2, 0.5);
+        const side = Math.random() > 0.5 ? 1 : -1;
+        branch(tipX, tipY, angle + side * spread, depth + 1, thickness * 0.55);
+      }
+
+      if (depth >= 1 && depth <= 4 && Math.random() > 0.3) {
+        const side = Math.random() > 0.5 ? 1 : -1;
+        const la = angle + side * rand(0.4, 1.0);
+        const ll = rand(8, 18);
+        const mid = pts[Math.floor(pts.length * rand(0.3, 0.7))];
+        stems.push({
+          pts: [
+            {x: mid.x, y: mid.y},
+            {x: mid.x + Math.cos(la) * ll, y: mid.y + Math.sin(la) * ll}
+          ],
+          thickness: thickness * 0.4,
+          depth,
+          isLeaf: true
+        });
+      }
+    }
+
+    const mainBranches = Math.floor(rand(4, 7));
+    for (let i = 0; i < mainBranches; i++) {
+      const spreadAngle = -Math.PI / 2 + rand(-0.4, 0.4);
+      branch(baseX, baseY, spreadAngle, 0, rand(2, 3.5));
+    }
+
+    stems.push({
+      pts: [{x: baseX, y: baseY}, {x: baseX, y: baseY + rand(20, 40)}],
+      thickness: rand(3, 5),
+      depth: -1
+    });
+
+    return { stems, flowers };
+  }
+
+  function drawToBuffer() {
+    offCtx.fillStyle = `rgb(${BG_R},${BG_G},${BG_B})`;
+    offCtx.fillRect(0, 0, cols, rows);
+
+    if (!flowerData) return;
+
+    const { stems, flowers } = flowerData;
+
+    for (const s of stems) {
+      if (s.pts.length < 2) continue;
+      const blue = s.isLeaf ? colors.stemLeaf : (s.thickness > 1.5 ? colors.stemDark : colors.stemMid);
+      offCtx.strokeStyle = `rgb(0,0,${blue})`;
+      offCtx.lineWidth = Math.max(0.8, s.thickness * 0.6);
+      offCtx.lineCap = 'round';
+      offCtx.beginPath();
+      offCtx.moveTo(s.pts[0].x, s.pts[0].y);
+      for (let i = 1; i < s.pts.length; i++) {
+        offCtx.lineTo(s.pts[i].x, s.pts[i].y);
+      }
+      offCtx.stroke();
+    }
+
+    for (const f of flowers) {
+      const pulse = 1 + Math.sin(time * 0.8 + f.phase) * 0.06;
+      const r = f.r * pulse;
+      const d = f.distFromCenter;
+
+      const blueVal = Math.floor(220 - d * 100);
+      const alpha = 0.95 - d * 0.35;
+
+      offCtx.fillStyle = `rgba(${PR},${PG},${PB},${alpha * 0.15})`;
+      offCtx.beginPath();
+      offCtx.arc(f.x, f.y, r + 2, 0, Math.PI * 2);
+      offCtx.fill();
+
+      offCtx.fillStyle = `rgba(${PR},${PG},${PB},${alpha})`;
+      offCtx.beginPath();
+      offCtx.arc(f.x, f.y, r, 0, Math.PI * 2);
+      offCtx.fill();
+
+      if (r > 2 && d < 0.5) {
+        offCtx.fillStyle = `rgba(${PR},${PG},${PB},${alpha * 0.5})`;
+        offCtx.beginPath();
+        offCtx.arc(f.x - r * 0.2, f.y - r * 0.2, r * 0.3, 0, Math.PI * 2);
+        offCtx.fill();
+      }
+    }
+  }
+
+  function render() {
+    time += 0.016;
+    drawToBuffer();
+
+    const imgData = offCtx.getImageData(0, 0, cols, rows);
+    const data = imgData.data;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = fontSize + 'px "Cutive Mono", "Courier New", monospace';
+    ctx.textBaseline = 'top';
+
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const i = (row * cols + col) * 4;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+
+        const isPrimary = b > r * 1.5 && b > 50;
+        if (!isPrimary) continue;
+
+        const brightness = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
+        const isStem = b < 180;
+
+        if (isStem) {
+          const charIdx = Math.min(Math.floor(brightness * (STEM_CHAR_LEN - 1)), STEM_CHAR_LEN - 1);
+          const ch = STEM_CHARS[charIdx];
+          const alpha = 0.4 + brightness * 0.6;
+          ctx.fillStyle = `rgba(0,0,${Math.floor(80 + brightness * 100)},${alpha})`;
+          ctx.fillText(ch, col * fontSize, row * fontSize);
+        } else {
+          const charIdx = Math.min(Math.floor(brightness * (FLOWER_CHAR_LEN - 1)), FLOWER_CHAR_LEN - 1);
+          const ch = FLOWER_CHARS[charIdx];
+          const bAlpha = colors.blueAlpha[0] + brightness * colors.blueAlpha[1];
+          ctx.fillStyle = `rgba(0,0,${Math.floor(colors.asciiBlueMin + brightness * colors.asciiBlueRange)},${bAlpha})`;
+          ctx.fillText(ch, col * fontSize, row * fontSize);
+        }
+      }
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  render();
+</script>
+
+<style>
+  .gen-flower-wrapper {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    overflow: hidden;
+    background: var(--site-bg);
+  }
+  .gen-flower-wrapper canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>

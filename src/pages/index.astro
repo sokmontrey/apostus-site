@@ -1,21 +1,29 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import AsciiTree from '../components/AsciiTree.astro';
+import { colors } from '../config/colors';
 ---
 
 <Layout>
-	<main class="relative min-h-screen overflow-hidden">
-		<nav
-			class="absolute top-6 right-8 z-10 font-mono text-sm lowercase tracking-widest text-white"
-			style="font-family: 'Cutive Mono', monospace;"
-		>
-			studios - labs - works
-		</nav>
+	<main class="relative h-screen w-screen overflow-hidden flex">
+		<div class="w-1/2 h-full">
+			<AsciiTree />
+		</div>
 
-		<h1
-			class="absolute bottom-8 right-8 z-10 text-7xl font-normal lowercase leading-none text-white md:text-8xl"
-			style="font-family: 'Gentium Book Basic', serif;"
-		>
-			apostus
-		</h1>
+		<div class="w-1/2 h-full flex flex-col justify-between p-8">
+			<nav
+				class="font-mono text-sm lowercase tracking-widest text-right"
+				style={`font-family: 'Cutive Mono', monospace; color: ${colors.primary}`}
+			>
+				studios - labs - works
+			</nav>
+
+			<h1
+				class="text-7xl font-normal lowercase leading-none md:text-8xl text-right"
+				style={`font-family: 'Gentium Book Basic', serif; color: ${colors.primary}`}
+			>
+				apostus
+			</h1>
+		</div>
 	</main>
 </Layout>
